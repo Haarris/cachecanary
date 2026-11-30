@@ -295,10 +295,22 @@ def _bash_family(command: str) -> str:
     return redact(_bash_family_raw(command), FAMILY_MAX)
 
 
+def _cut(line: str, n: int = 300) -> str:
+    """The first n characters of a line. When the cut falls inside a path, the cut-off path is
+    dropped: half of /Users/bob/projects/x would make the program's name "bob"."""
+    if len(line) <= n or line[n].isspace():
+        return line[:n]
+    head = line[:n]
+    space = max(head.rfind(" "), head.rfind("\t"))
+    if "/" in head[space + 1:]:
+        return head[:space] if space > 0 else ""
+    return head
+
+
 def _bash_family_raw(command: str) -> str:
     text = command.replace("\\\r\n", " ").replace("\\\n", " ")
     # the program is at the start of a line: long lines are cut before tokenizing
-    lines = [ln[:300] for ln in (s.strip() for s in text.splitlines()) if ln and not ln.startswith("#")]
+    lines = [_cut(ln) for ln in (s.strip() for s in text.splitlines()) if ln and not ln.startswith("#")]
     if not lines:
         return "(empty)"
     keyword = None
@@ -383,6 +395,14 @@ def mcp_parts(tool: str) -> tuple[str, str] | None:
 # Redaction for --details labels and Bash family names: specific secret shapes first, broad rules
 # only where a value is clearly a credential. Normal words, paths, branch names and model IDs stay.
 _HOME_PATH = re.compile(r"(?<![\w/.~-])(?:/Users|/home)/[^/\s\"']+")
+# Claude Code names each project folder after its path with every character that is not a letter
+# or digit turned into "-" (/Users/bob/app -> -Users-bob-app), so the user name also appears in
+# that dashed form: in transcript paths and in paths under its temporary folder.
+_DASHED_HOME = re.compile(r"(?:(?<=[/\s\"'=-])|^)-Users-[^-/\s\"']+|(?:(?<=[/\s\"'=])|^)-home-[^-/\s\"']+")
+
+
+def _dashed(path: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]", "-", path)
 _URL_CREDS = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@]+@")
 _AUTH_HEADER = re.compile(r"(?i)\b(authorization|proxy-authorization|x-api-key|api-key|cookie|x-auth-token)"
                           r"\s*:\s*[^'\"]+")
@@ -429,7 +449,11 @@ def redact(text: str, n: int = 60) -> str:
     home = str(Path.home())
     if home not in ("", "/"):
         s = s.replace(home, "~")
+        dashed = _dashed(home)
+        if dashed.strip("-"):
+            s = re.sub(re.escape(dashed) + r"(?![A-Za-z0-9])", "~", s)
     s = _HOME_PATH.sub("~", s)
+    s = _DASHED_HOME.sub("~", s)
     s = _URL_CREDS.sub(r"\1***@", s)
     s = _AUTH_HEADER.sub(r"\1: ***", s)
     s = _BEARER.sub("***", s)
@@ -1931,7 +1955,7 @@ def render_text(report: Report, data: dict, by: str | None, top: int, details: b
     lines += ["", f"Spend: cache reads {money(c['cache_read'])}, 1h cache writes {money(c['cache_write_1h'])}, "
                   f"5m cache writes {money(c['cache_write_5m'])}, uncached input {money(c['uncached_input'])}, "
                   f"output {money(c['output'])}" + (f", web search fees {money(c['web_search_fees'])} "
-                                                   f"({data['web_searches']:,} searches)" if data["web_searches"] else "")]
+                                                   f"({data['web_searches']:,} search{'' if data['web_searches'] == 1 else 'es'})" if data["web_searches"] else "")]
     m, s = data["main"], data["subagents"]
     hit = f"Cache hit rate: {a['hit_ratio']:.1%} overall"
     if m["requests"]:
@@ -2061,8 +2085,10 @@ def notes_for(report: Report, data: dict) -> list[str]:
     if report.web_searches or report.web_searches_outside:
         notes.append("Web search fees ($10 per 1,000 searches) come from Claude Code's own cost-state counts, "
                      "which have no time: each search is dated by the transcript line before the count that "
-                     "first includes it" + (f"; {report.web_searches_outside:,} searches outside the window were "
-                                            "left out." if report.web_searches_outside else "."))
+                     "first includes it" + (f"; {report.web_searches_outside:,} "
+                                            + ("search outside the window was" if report.web_searches_outside == 1
+                                               else "searches outside the window were") + " left out."
+                                            if report.web_searches_outside else "."))
     if st.files_unreadable or st.folders_unreadable:
         notes.append(f"Skipped {st.files_unreadable:,} unreadable file(s) and {st.folders_unreadable:,} unreadable "
                      "folder(s).")

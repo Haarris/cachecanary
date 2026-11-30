@@ -917,6 +917,37 @@ def test_redact(text, gone):
     assert gone not in cc.redact(text, 200)
 
 
+@pytest.mark.parametrize("text,gone,kept", [
+    # Claude Code's project folder: the path with every non letter or digit turned into "-"
+    ("cat ~/.claude/projects/-Users-bob-app/s1.jsonl", "bob", "app/s1.jsonl"),
+    # its temporary folder repeats the project path after the user id
+    ("cat /private/tmp/claude-501/-Users-bob-app-x/f", "bob", "claude-501/"),
+    ("ls /tmp/claude-1000/-home-alice-repo/out", "alice", "repo/out"),
+    ("ls -home-alice-repo", "alice", "repo"),
+    ("cat C--Users-bob-app/x", "bob", "app/x"),
+])
+def test_redact_dashed_home_folders(text, gone, kept):
+    out = cc.redact(text, 200)
+    assert gone not in out and kept in out, out
+
+
+@pytest.mark.parametrize("text", [
+    "docker run --home-dir /data img", "git log --format=%H-Users-guide", "npm run test-home-page",
+    "cd my-Users-list", "cat src/app-home-screen.tsx",
+])
+def test_redact_keeps_flags_and_names_that_only_look_like_dashed_homes(text):
+    assert cc.redact(text, 200) == text
+
+
+def test_redact_removes_this_machines_dashed_home_even_with_dots_and_dashes(monkeypatch):
+    monkeypatch.setattr(cc.Path, "home", classmethod(lambda cls: cc.Path("/Users/jo.ann-smith")))
+    out = cc.redact("cat ~/.claude/projects/-Users-jo-ann-smith-proj/s.jsonl /Users/jo.ann-smith/x", 200)
+    assert "jo" not in out and "ann" not in out and "smith" not in out, out
+    assert "proj/s.jsonl" in out
+    # a longer name that starts the same is not this user: the exact rule must not cut it mid-name
+    assert cc.redact("ls -Users-jo-ann-smithers-proj", 200) == "ls ~-ann-smithers-proj"
+
+
 def test_debug_shapes_counts_types_and_warns_on_new_versions(tmp_path, capsys):
     t = secret_session()
     t.lines[-1]["version"] = "2.9.0"
@@ -1312,3 +1343,47 @@ def test_a_branch_keeps_parallel_tool_results(tmp_path):
     res = sorted(items(rep, kind="tool_result"), key=lambda i: i.chars)
     assert [r.calls for r in res] == [3, 3]  # both results were sent with the rewound request too
     assert attributed(rep) == pytest.approx(rep.total_usd, rel=1e-9)
+
+
+def test_one_web_search_is_singular(tmp_path, capsys):
+    t = bash_session(after=0)
+    t.cost_state(0)
+    t.cost_state(1)
+    root = tmp_path / "projects"
+    t.write(root / "p" / "s1.jsonl")
+    assert cli.main(["claude-code", "--path", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "(1 search)" in out and "1 searches" not in out
+
+
+def test_one_search_outside_the_window_is_singular(tmp_path, capsys):
+    t = T(start=NOW - timedelta(days=40))
+    t.user("old")
+    t.request(w1=1000, out=10)
+    t.cost_state(1)
+    t.clock = NOW - timedelta(hours=1)
+    t.user("new")
+    t.request(read=1000, w5=10, out=10)
+    t.cost_state(3)
+    root = tmp_path / "projects"
+    t.write(root / "p" / "s1.jsonl")
+    assert cli.main(["claude-code", "--path", str(root), "--since", "30d"]) == 0
+    out = capsys.readouterr().out
+    assert "1 search outside the window was left out" in out and "(2 searches)" in out
+
+
+def test_a_long_line_cut_inside_a_path_does_not_name_the_program_after_the_user():
+    # the real case: the 300 character limit fell inside "/Users/<name>/...", so the program's base name
+    # was the user name
+    head = "S=/tmp/" + "x" * 270 + "; cd /data && "
+    cmd = head + "/Users/bob/projects/app/.venv/bin/python -c 'pass'"
+    assert cmd[:300].endswith("/Users/bo")
+    fam = cc.bash_family(cmd)
+    assert fam not in ("bo", "bob") and "bob" not in fam, fam
+    long = "S=" + "y" * 280 + " /Users/bob/projects/very/long/path/to/a/tool --flag"
+    assert cc._cut(long) == "S=" + "y" * 280
+    assert cc._cut("x" * 400) == "x" * 300  # no path: cut as before
+    assert cc._cut("/" + "x" * 400) == ""
+    assert cc._cut("a" * 300 + " /Users/bob") == "a" * 300  # cut falls on a space
+    assert cc._cut("short line") == "short line"
+    assert cc._cut("a" * 300) == "a" * 300
