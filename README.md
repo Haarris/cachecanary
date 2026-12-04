@@ -243,6 +243,19 @@ The report and `--json` show tool names, Bash command names (the program and its
 
 Claude Code's own `/usage` shows, on subscription plans, what share of recent usage went to each skill, subagent, plugin and MCP server, and a cache line for the current chat. `claude-code` adds dollars per tool output, Bash command and MCP tool, over all the history on your machine with subagents included, for API key users as well, with JSON output. The [Context Cost Explorer](https://xkqr.org/ctxcost) uses a similar idea in the browser: an output keeps costing for as long as it stays in the context.
 
+## Use it inside Claude Code
+
+CacheCanary is also a Claude Code plugin. Add it from inside Claude Code:
+
+```text
+/plugin marketplace add Haarris/cachecanary
+/plugin install cachecanary@cachecanary
+```
+
+Then run `/cachecanary:report` (the last 30 days), `/cachecanary:report 7d`, or `/cachecanary:report --project NAME --by bash`. Claude reads the report and explains the biggest costs with a fix for each. You can also just ask "why is my Claude Code usage so high?" and Claude offers to run the same report for the last 30 days.
+
+The plugin runs `cachecanary claude-code` on your machine: an installed copy (0.6.1 or newer) if you have one, otherwise a pinned copy through `uvx` or `pipx run`. If none of these are there, it tells you how to install it. It only passes the options above, so nothing else can run through it, and nothing leaves your machine.
+
 ## How it's tested
 
 The checks follow AWS's documented prompt-caching rules. The core behaviour was verified against live Amazon Bedrock: Converse and InvokeModel, streaming, both cache lifetimes (5 minutes and 1 hour), model minimums, prompt changes and the exact lookback limit (21 positions hit, 22 miss, re-measured October 30 2026 on Sonnet 4.6 and 5.5 after Bedrock changed how it counts tool calls). Every check added in 0.3 was measured live first, and `scripts/live_v03_checks.py` re-runs those cases against Bedrock and compares CacheCanary's verdict with what Bedrock did (15 of 15 agreed in October 2026). Every check also has unit tests. The log reader is tested against real Bedrock invocation logs (redacted copies are in [tests/fixtures](https://github.com/Haarris/cachecanary/tree/main/tests/fixtures)), and `--ttl-check` against real logs with request bodies from Converse, ConverseStream and InvokeModel calls, including one stored in S3 (eu-west-1, November 2026). The Langfuse reader is tested against records that Strands, LiteLLM and LangChain wrote into a real Langfuse 4.64 server, and against a production Langfuse Cloud project, where its numbers matched a separate recount for every model.

@@ -1,0 +1,19 @@
+{
+  "name": "cachecanary",
+  "owner": {
+    "name": "Haris Farooq",
+    "url": "https://github.com/Haarris"
+  },
+  "metadata": {
+    "description": "CacheCanary for Claude Code: see where your tokens and money go."
+  },
+  "plugins": [
+    {
+      "name": "cachecanary",
+      "source": "./plugin",
+      "description": "See where your Claude Code tokens and money go, from your local transcripts.",
+      "category": "monitoring",
+      "tags": ["cost", "tokens", "prompt-caching", "usage"]
+    }
+  ]
+}

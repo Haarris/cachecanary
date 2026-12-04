@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Runs `cachecanary claude-code` for the CacheCanary Claude Code plugin.
+# Only known flags pass. It always exits 0, because Claude Code drops a
+# skill's output when the injected command fails; problems are printed instead.
+
+PIN="0.6.1"   # CacheCanary version run through uvx or pipx; kept equal to cachecanary.__version__ by tests
+MIN="0.6.1"   # oldest installed copy we use (0.6.1 keeps the user name out of --details labels)
+
+say() { printf 'cachecanary-report: %s\n' "$*"; }
+
+usage() {
+  cat <<'EOF'
+Usage: /cachecanary:report [period] [options]
+  period            7d, 24h, 2w, or a date like 2026-11-01 (default 30d)
+  --since VALUE     same as period
+  --project TEXT    only projects whose folder name contains TEXT
+  --session ID      only this session ID (or its start)
+  --by TABLE        tool, bash, mcp, skill, agent or item
+  --top N           rows per table
+  --details         short redacted labels for the costliest items
+  --price USD       your input price per million tokens
+EOF
+}
+
+# Show a rejected argument safely: printable ASCII only, at most 60 characters.
+shown() { printf '%s' "$1" | LC_ALL=C tr -cd '[:print:]' | cut -c1-60; }
+
+reject() {
+  say "'$(shown "$1")' $2"
+  usage
+  exit 0
+}
+
+is_period() { [[ $1 =~ ^[0-9]{1,4}[hdw]$ || $1 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; }
+
+args=()
+period_set=""
+while [ $# -gt 0 ]; do
+  arg=$1
+  shift
+  value=""
+  has_value=""
+  case $arg in
+    --*=*) value=${arg#*=}; arg=${arg%%=*}; has_value=1 ;;
+  esac
+  case $arg in
+    -h|--help)
+      usage; exit 0 ;;
+    --details)
+      [ -n "$has_value" ] && reject "$arg=$value" "takes no value."
+      args+=(--details) ;;
+    --since|--project|--session|--by|--top|--price)
+      if [ -z "$has_value" ]; then
+        [ $# -gt 0 ] || reject "$arg" "needs a value."
+        value=$1
+        shift
+      fi
+      case $arg in
+        --since)   is_period "$value" || reject "$value" "is not a period like 7d, 2w or 2026-11-01."
+                   [ -n "$period_set" ] && reject "$value" "repeats the period."
+                   period_set=1 ;;
+        --project) [[ $value =~ ^[A-Za-z0-9._][A-Za-z0-9._-]{0,99}$ ]] || reject "$value" "is not a project name (letters, digits, . _ - only)." ;;
+        --session) [[ $value =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,63}$ ]] || reject "$value" "is not a session ID." ;;
+        --by)      [[ $value =~ ^(tool|bash|mcp|skill|agent|item)$ ]] || reject "$value" "is not one of tool, bash, mcp, skill, agent, item." ;;
+        --top)     [[ $value =~ ^[1-9][0-9]{0,2}$ ]] || reject "$value" "is not a row count from 1 to 999." ;;
+        --price)   [[ $value =~ ^[0-9]{1,4}(\.[0-9]{1,6})?$ ]] || reject "$value" "is not a price in USD per million tokens." ;;
+      esac
+      args+=("$arg" "$value") ;;
+    *)
+      if [ -z "$has_value" ] && is_period "$arg"; then
+        [ -n "$period_set" ] && reject "$arg" "repeats the period."
+        period_set=1
+        args+=(--since "$arg")
+      else
+        reject "$arg" "is not an option this command takes."
+      fi ;;
+  esac
+done
+
+# True when version $1 is at least version $2 (numeric major.minor.patch).
+version_ok() {
+  local a b i
+  IFS=. read -r -a a <<< "$1"
+  IFS=. read -r -a b <<< "$2"
+  for i in 0 1 2; do
+    [[ ${a[i]:-0} =~ ^[0-9]+$ ]] || return 1
+    if (( ${a[i]:-0} > ${b[i]:-0} )); then return 0; fi
+    if (( ${a[i]:-0} < ${b[i]:-0} )); then return 1; fi
+  done
+  return 0
+}
+
+run() {
+  local out code
+  out=$("$@" 2>&1)
+  code=$?
+  printf '%s\n' "$out"
+  if [ $code -ne 0 ]; then
+    say "CacheCanary stopped with exit code $code (see the lines above)."
+  fi
+  exit 0
+}
+
+if command -v cachecanary >/dev/null 2>&1; then
+  installed=$(cachecanary --version 2>/dev/null | awk '{print $2}')
+  if version_ok "$installed" "$MIN"; then
+    run cachecanary claude-code "${args[@]}"
+  fi
+fi
+if command -v uvx >/dev/null 2>&1; then
+  run uvx -q --from "cachecanary==$PIN" cachecanary claude-code "${args[@]}"
+fi
+if command -v pipx >/dev/null 2>&1; then
+  run pipx run --quiet --spec "cachecanary==$PIN" cachecanary claude-code "${args[@]}"
+fi
+
+say "CacheCanary is not installed. Install it, then run the command again:"
+echo "  pip install cachecanary"
+echo "  (or: uv tool install cachecanary, or: pipx install cachecanary)"
+exit 0

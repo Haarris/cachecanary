@@ -1,0 +1,14 @@
+{
+  "name": "cachecanary",
+  "displayName": "CacheCanary",
+  "version": "0.6.1",
+  "description": "See where your Claude Code tokens and money go: tool outputs, CLAUDE.md, skills, subagents, cache rebuilds after idle pauses and compactions. Reads your local transcripts only; nothing is sent anywhere.",
+  "author": {
+    "name": "Haris Farooq",
+    "url": "https://github.com/Haarris"
+  },
+  "homepage": "https://cachecanary.com",
+  "repository": "https://github.com/Haarris/cachecanary",
+  "license": "Apache-2.0",
+  "keywords": ["cost", "tokens", "prompt-caching", "usage", "claude-code"]
+}
