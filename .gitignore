@@ -7,3 +7,4 @@ build/
 dist/
 live_log_records.json
 live_results.json
+plugin/evals/results/
