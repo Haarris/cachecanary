@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live from the room · AI Tinkerers</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/live/live.css">
+<script src="/live/wall.js" defer></script>
+</head>
+<body class="wall">
+<main class="wallwrap">
+  <header class="wallhead">
+    <h1>Live from the room</h1>
+    <span class="muted" id="status">connecting…</span>
+    <span class="url">cachecanary.com/live</span>
+  </header>
+  <section class="tiles">
+    <div class="tile"><div class="v" id="v-runs">0</div><div class="k">questions asked</div></div>
+    <div class="tile"><div class="v" id="v-people">0</div><div class="k">people</div></div>
+    <div class="tile"><div class="v" id="v-model">0</div><div class="k">model calls</div></div>
+    <div class="tile"><div class="v" id="v-tool">0</div><div class="k">tool calls</div></div>
+    <div class="tile"><div class="v" id="v-tokens">0</div><div class="k">tokens</div></div>
+    <div class="tile"><div class="v" id="v-avg">–</div><div class="k">average run</div></div>
+  </section>
+  <section class="cols">
+    <div class="panel">
+      <h2>Stand-outs</h2>
+      <div class="callout"><div class="what">Slowest run</div><div class="who" id="slow-who">–</div><div class="what" id="slow-what"></div></div>
+      <div class="callout"><div class="what">Most tokens</div><div class="who" id="cost-who">–</div><div class="what" id="cost-what"></div></div>
+      <div class="callout"><div class="what">Running now · failed</div><div class="who" id="running">0 · 0</div></div>
+    </div>
+    <div class="panel">
+      <h2>Latest runs</h2>
+      <ul class="runs" id="runs"><li class="empty">Waiting for the first question…</li></ul>
+    </div>
+  </section>
+  <p class="wallfoot">Every run is a trace in Langfuse: each model call and tool call, with its tokens, time and cost.</p>
+</main>
+</body>
+</html>

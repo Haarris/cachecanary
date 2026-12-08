@@ -23,6 +23,13 @@ jobs:
       - run: python -m pip install --quiet -e ".[dev]"
       - run: python -m pytest -q
 
+  worker-tests:
+    # Unit tests for the cachecanary.com Worker (worker/). Uses the runner's built-in Node.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --version && cd worker && node --test tests/*.test.js
+
   action-selftest:
     # Runs the GitHub Action from this repo exactly as users would (no AWS needed for lint/diff).
     runs-on: ubuntu-latest

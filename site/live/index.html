@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ask the agent · AI Tinkerers live</title>
+<meta name="description" content="Ask a small AI agent a question and see every step it took: each model call, each tool call, the tokens, the time and the cost.">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#12151B">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/live/live.css">
+<script src="/live/live.js" defer></script>
+</head>
+<body class="phone">
+<main class="app">
+  <header class="top">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="brand">Live agent</span>
+    <span class="tag">Claude Haiku 5.5 on Bedrock</span>
+  </header>
+
+  <section id="loading" class="screen">
+    <p class="muted">Loading…</p>
+  </section>
+
+  <section id="closed" class="screen" hidden>
+    <h1>The live demo is closed</h1>
+    <p class="muted" id="closed-note">It runs during the AI Tinkerers Islamabad meetup.</p>
+  </section>
+
+  <section id="name-screen" class="screen" hidden>
+    <h1>Hi. What’s your first name?</h1>
+    <p class="muted">It shows on the big screen next to your question. First name only.</p>
+    <form id="name-form" autocomplete="off">
+      <input id="name" name="name" maxlength="40" autocapitalize="words" enterkeyhint="go" placeholder="First name" aria-label="First name" required>
+      <button type="submit">Continue</button>
+    </form>
+  </section>
+
+  <section id="chat" class="screen" hidden>
+    <div id="thread" class="thread" aria-live="polite"></div>
+    <div id="picker" class="picker">
+      <p class="muted small" id="picker-note">Pick a question.</p>
+      <div id="questions" class="questions"></div>
+    </div>
+  </section>
+
+  <template id="t-working">
+    <div class="bubble agent working"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> <span class="label">Agent is working</span> <span class="elapsed"></span></div>
+  </template>
+</main>
+</body>
+</html>

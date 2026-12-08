@@ -65,8 +65,16 @@ def test_wrangler_config_serves_site_with_404_page():
     raw = (SITE.parent / "wrangler.jsonc").read_text()
     cfg = json.loads(_re.sub(r"^\s*//.*$", "", raw, flags=_re.M))  # strip // comment lines
     assert cfg["name"] == "cachecanary"
-    assert cfg["assets"] == {"directory": "./site", "not_found_handling": "404-page"}
-    assert "main" not in cfg  # static assets only, no Worker script
+    # Static assets serve every page; only /api/* runs the Worker script (the live demo).
+    assert cfg["assets"] == {"directory": "./site", "binding": "ASSETS", "not_found_handling": "404-page",
+                             "run_worker_first": ["/api/*"]}
+    assert cfg["main"] == "worker/index.js"
+    assert cfg["durable_objects"]["bindings"] == [{"name": "LIVE", "class_name": "LiveState"}]
+    assert cfg["migrations"] == [{"tag": "v1", "new_sqlite_classes": ["LiveState"]}]
+    # Secrets are set with `wrangler secret put`, never written in this file.
+    for k, v in cfg.get("vars", {}).items():
+        assert not _re.search(r"KEY|SECRET|TOKEN|PASSWORD", k), k
+        assert not _re.search(r"AKIA|sk-lf-|pk-lf-", str(v)), k
     # Only the custom domains serve the site (no duplicate workers.dev copy, no public previews).
     assert cfg["routes"] == [{"pattern": "cachecanary.com", "custom_domain": True},
                              {"pattern": "www.cachecanary.com", "custom_domain": True}]
