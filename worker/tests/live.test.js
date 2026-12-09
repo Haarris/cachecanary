@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanName, isOpen, sameSecret, isDeviceId, readCookie, GUEST } from "../rules.js";
 import { makeBedrock, costUsd, isRetryable, backoffMs } from "../bedrock.js";
-import { runAgent, summarize, runTool, QUESTIONS, TOOLS, toolConfig } from "../agent.js";
+import { runAgent, summarize, runTool, QUESTIONS, TOOLS, toolConfig, getWeather, skyFor, EVENT } from "../agent.js";
 import { buildOtlp, traceIdFor, spanIdFor, sendToLangfuse, ENVIRONMENT, TEST_ENVIRONMENT } from "../langfuse.js";
 
 // ---------- names on the wall ----------
@@ -129,13 +129,15 @@ function scripted(turns) {
 
 test("brief: search, then read, then answer; every step recorded", async () => {
   const { converse, calls } = scripted([
-    { stop: "tool_use", content: [{ toolUse: { toolUseId: "t1", name: "search_news", input: { query: "Northwind Logistics" } } }, { toolUse: { toolUseId: "t2", name: "get_company_facts", input: { company: "Northwind Logistics" } } }] },
-    { stop: "tool_use", content: [{ toolUse: { toolUseId: "t3", name: "read_page", input: { url: "https://news.example/northwind-lahore-hub" } } }] },
-    { stop: "end_turn", content: [{ text: "Northwind opened a Lahore hub." }] },
+    { stop: "tool_use", content: [{ toolUse: { toolUseId: "t1", name: "search_news", input: { query: "Systems Limited" } } }, { toolUse: { toolUseId: "t2", name: "get_company_facts", input: { company: "Systems Limited" } } }] },
+    { stop: "tool_use", content: [{ toolUse: { toolUseId: "t3", name: "read_page", input: { url: "https://propakistani.pk/2026/12/07/systems-limited-board-approves-up-to-49-stake-in-us-based-systems-americas/" } } }] },
+    { stop: "end_turn", content: [{ text: "Systems may buy 49% of Systems Americas." }] },
   ]);
   let clock = 1000;
   const r = await runAgent({ questionId: "brief", converse, now: () => (clock += 10) });
-  assert.equal(r.answer, "Northwind opened a Lahore hub.");
+  assert.equal(r.answer, "Systems may buy 49% of Systems Americas.");
+  assert.equal(r.steps[4].error, false);
+  assert.match(r.steps[4].result.text, /49%/);
   assert.deepEqual(r.steps.map((s) => s.kind + ":" + s.name), ["model:Model call 1", "tool:search_news", "tool:get_company_facts", "model:Model call 2", "tool:read_page", "model:Model call 3"]);
   assert.equal(calls.length, 3);
   // Second call carries both tool results back with the right ids.
@@ -153,8 +155,9 @@ test("brief: search, then read, then answer; every step recorded", async () => {
 });
 
 test("a tool the question does not allow returns an error result, not a crash", async () => {
-  assert.deepEqual(runTool(["get_event"], "read_page", {}), { error: "unknown tool read_page" });
-  assert.deepEqual(runTool(["get_event"], "nope", {}), { error: "unknown tool nope" });
+  assert.deepEqual(await runTool(["get_event"], "read_page", {}), { error: "unknown tool read_page" });
+  assert.deepEqual(await runTool(["get_event"], "nope", {}), { error: "unknown tool nope" });
+  assert.deepEqual(await runTool(["toString"], "toString", {}), { error: "unknown tool toString" });
   const { converse } = scripted([
     { stop: "tool_use", content: [{ toolUse: { toolUseId: "x", name: "read_page", input: { url: "u" } } }] },
     { stop: "end_turn", content: [{ text: "ok" }] },
@@ -183,16 +186,122 @@ test("unknown question is refused; model errors propagate", async () => {
   await assert.rejects(runAgent({ questionId: "travel", converse: async () => { throw new Error("Bedrock 429"); } }), /Bedrock 429/);
 });
 
-test("every question's tools exist and canned tools return data", () => {
+test("every question's tools exist and the checked tools return data", async () => {
   for (const q of Object.values(QUESTIONS)) {
     assert.ok(q.tools.length >= 2);
     for (const t of q.tools) assert.ok(TOOLS[t], t);
     assert.equal(toolConfig(q.tools).tools.length, q.tools.length);
   }
-  assert.equal(runTool(["search_news"], "search_news", { query: "northwind" }).results.length, 2);
-  assert.equal(runTool(["search_news"], "search_news", { query: "other" }).results.length, 0);
-  assert.equal(runTool(["read_page"], "read_page", { url: "nope" }).error, "page not found");
-  assert.equal(runTool(["search_news"], "search_news", undefined).results.length, 0);
+  assert.match(QUESTIONS.brief.label, /Systems Limited/);
+  const news = await runTool(["search_news"], "search_news", { query: "Systems Limited" });
+  assert.equal(news.results.length, 2);
+  for (const n of news.results) {
+    assert.match(n.url, /^https:\/\/propakistani\.pk\/2026\//);
+    assert.ok((await runTool(["read_page"], "read_page", { url: n.url })).text.length > 100);
+  }
+  assert.equal((await runTool(["search_news"], "search_news", { query: "other" })).results.length, 0);
+  assert.equal((await runTool(["read_page"], "read_page", { url: "nope" })).error, "page not found");
+  assert.equal((await runTool(["read_page"], "read_page", { url: "constructor" })).error, "page not found");
+  assert.equal((await runTool(["search_news"], "search_news", undefined)).results.length, 0);
+  assert.equal((await runTool(["get_company_facts"], "get_company_facts", { company: "Systems Ltd" })).ceo, "Asif Peer");
+  assert.equal((await runTool(["get_company_facts"], "get_company_facts", { company: "Acme" })).error, "no record");
+  const ev = await runTool(["get_event"], "get_event", { name: "AI Tinkerers" });
+  assert.equal(ev.date, "2026-12-11");
+  assert.ok(!("latitude" in ev));
+});
+
+test("fly or drive: the checked numbers give a clear, fixed answer", async () => {
+  const f = await runTool(["flight_prices"], "flight_prices", { from: "Islamabad", to: "Lahore" });
+  const r = await runTool(["route_distance"], "route_distance", { from: "Islamabad", to: "Lahore" });
+  const p = await runTool(["fuel_price"], "fuel_price", { city: "Islamabad" });
+  const fly = 2 * (f.cheapest_one_way_pkr_per_person.islamabad_to_lahore + f.cheapest_one_way_pkr_per_person.lahore_to_islamabad) +
+    2 * Object.values(f.airport_rides_pkr_per_car).reduce((a, b) => a + b, 0);
+  const drive = Math.round(((2 * r.one_way_km) / p.highway_km_per_litre) * p.petrol_pkr_per_litre) + 2 * r.motorway_toll_pkr_per_car_one_way;
+  assert.equal(fly, 53916);
+  assert.equal(drive, 18610);
+  assert.equal(p.petrol_pkr_per_litre, 315);
+  assert.equal(r.motorway_toll_pkr_per_car_one_way, 1430);
+  for (const x of [f, r, p]) assert.ok(JSON.stringify(x).match(/source/), "every number carries its source");
+});
+
+// ---------- Live weather ----------
+const forecast = (codes = [0, 0, 0, 0, 0, 0, 0, 0], rain = [19, 13, 8, 4, 2, 0, 0, 0]) => ({
+  hourly: {
+    time: ["15", "16", "17", "18", "19", "20", "21", "22"].map((h) => `2026-12-11T${h}:00`),
+    temperature_2m: [16, 15.4, 13.4, 12.4, 11.8, 11.1, 10.4, 9.9],
+    precipitation_probability: rain,
+    precipitation: [0, 0, 0, 0, 0, 0, 0, 0],
+    weather_code: codes,
+    wind_speed_10m: [1.8, 3.1, 6.3, 8.4, 7.4, 5.3, 3.5, 2.6],
+  },
+});
+const okFetch = (body, seen = []) => async (url, opts) => { seen.push({ url, opts }); return { ok: true, status: 200, json: async () => body }; };
+
+test("weather: live forecast, evening hours only, right request", async () => {
+  const seen = [];
+  const w = await getWeather({ city: "Islamabad", date: "2026-12-11" }, { fetchImpl: okFetch(forecast(), seen) });
+  assert.equal(w.source, "Open-Meteo live forecast");
+  assert.match(w.attribution, /Open-Meteo.*CC BY 4\.0/);
+  assert.deepEqual(w.hours.map((h) => h.time), ["17:00", "18:00", "19:00", "20:00"]);
+  assert.deepEqual(w.hours[0], { time: "17:00", temp_c: 13.4, rain_chance: 8, rain_mm: 0, wind_kmh: 6.3, sky: "clear" });
+  const u = new URL(seen[0].url);
+  assert.equal(u.origin + u.pathname, "https://api.open-meteo.com/v1/forecast");
+  assert.equal(u.searchParams.get("timezone"), "Asia/Karachi");
+  assert.equal(u.searchParams.get("start_date"), "2026-12-11");
+  assert.equal(u.searchParams.get("latitude"), String(EVENT.latitude));
+  assert.ok(seen[0].opts.signal, "the call can be timed out");
+});
+
+test("weather: rain in the forecast shows as rain", async () => {
+  const w = await getWeather({ city: "Islamabad", date: "2026-12-11" }, { fetchImpl: okFetch(forecast([0, 0, 61, 63, 80, 95, 3, 0], [10, 40, 80, 90, 70, 60, 20, 0])) });
+  assert.deepEqual(w.hours.map((h) => h.sky), ["rain", "rain", "rain showers", "thunderstorm"]);
+  assert.equal(w.hours[1].rain_chance, 90);
+});
+
+test("weather: any failure falls back to the saved forecast for the meetup day", async () => {
+  const failures = {
+    network: async () => { throw new TypeError("fetch failed"); },
+    http500: async () => ({ ok: false, status: 500, json: async () => ({}) }),
+    badJson: async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("bad json"); } }),
+    noHours: okFetch({ hourly: { time: [] } }),
+    noHourly: okFetch({ error: true }),
+    slow: (url, { signal }) => new Promise((_, rej) => signal.addEventListener("abort", () => rej(new Error("aborted")))),
+  };
+  for (const [name, fetchImpl] of Object.entries(failures)) {
+    const t = Date.now();
+    const w = await getWeather({ city: "Islamabad", date: "2026-12-11" }, { fetchImpl, timeoutMs: 50 });
+    assert.match(w.source, /saved on 9 Dec 2026/, name);
+    assert.equal(w.hours.length, 4, name);
+    assert.ok(Date.now() - t < 1000, name + " did not hang");
+  }
+});
+
+test("weather: other dates use the live forecast; no saved copy if it fails", async () => {
+  const seen = [];
+  await getWeather({ city: "Islamabad", date: "2026-12-10" }, { fetchImpl: okFetch(forecast(), seen) });
+  assert.equal(new URL(seen[0].url).searchParams.get("start_date"), "2026-12-10");
+  const w = await getWeather({ city: "Islamabad", date: "2026-12-10" }, { fetchImpl: async () => { throw new Error("x"); } });
+  assert.equal(w.error, "forecast unavailable");
+  // A junk date is replaced by the meetup date, never put into the URL.
+  const seen2 = [];
+  await getWeather({ city: "x", date: "tonight&evil=1" }, { fetchImpl: okFetch(forecast(), seen2) });
+  assert.equal(new URL(seen2[0].url).searchParams.get("start_date"), "2026-12-11");
+  assert.equal(new URL(seen2[0].url).searchParams.get("evil"), null);
+});
+
+test("weather: sky words follow the WMO codes", () => {
+  assert.deepEqual([0, 2, 45, 53, 65, 75, 81, 85, 99].map(skyFor), ["clear", "some cloud", "fog", "drizzle", "rain", "snow", "rain showers", "snow showers", "thunderstorm"]);
+});
+
+test("umbrella run passes the fetch through to the weather tool", async () => {
+  const { converse } = scripted([
+    { stop: "tool_use", content: [{ toolUse: { toolUseId: "e", name: "get_event", input: { name: "AI Tinkerers" } } }] },
+    { stop: "tool_use", content: [{ toolUse: { toolUseId: "w", name: "get_weather", input: { city: "Islamabad", date: "2026-12-11" } } }] },
+    { stop: "end_turn", content: [{ text: "No umbrella needed." }] },
+  ]);
+  const r = await runAgent({ questionId: "umbrella", converse, fetchImpl: okFetch(forecast()) });
+  assert.equal(r.steps[3].name, "get_weather");
+  assert.equal(r.steps[3].result.source, "Open-Meteo live forecast");
 });
 
 // ---------- Langfuse trace ----------

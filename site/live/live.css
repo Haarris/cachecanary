@@ -106,3 +106,5 @@ body.wall { font-size: 22px; }
 @media (prefers-reduced-motion: reduce) {
   .dots i, .runs li.fresh { animation: none; }
 }
+.credit { margin: 32px 0 8px; font-size: 12px; }
+.credit a { color: inherit; }
