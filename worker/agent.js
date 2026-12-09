@@ -57,12 +57,12 @@ export const TOOLS = {
     }),
   },
   flight_prices: {
-    description: "Cheapest return flight price per person between two cities.",
+    description: "Cheapest return (round-trip) ticket per person between two cities, plus airport taxis per person for the whole trip.",
     schema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" } }, required: ["from", "to"] },
-    run: ({ from, to }) => ({ from, to, cheapest_return_pkr_per_person: 38500, flight_time: "1h", airport_transfers_pkr_per_person: 3000 }),
+    run: ({ from, to }) => ({ from, to, cheapest_return_ticket_pkr_per_person: 38500, flight_time_each_way: "1h", airport_taxis_pkr_per_person_for_the_whole_trip: 3000 }),
   },
   route_distance: {
-    description: "Driving distance and time between two cities.",
+    description: "One-way driving distance, time and motorway toll between two cities.",
     schema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" } }, required: ["from", "to"] },
     run: ({ from, to }) => ({ from, to, one_way_km: 375, one_way_hours: 4.5, motorway_toll_pkr_one_way: 2400 }),
   },

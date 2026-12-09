@@ -57,4 +57,4 @@ export function readCookie(header, name) {
   return null;
 }
 
-export const LIMITS = { perDevice: 3, defaultCap: 400, previewCap: 60, keepHours: 48 };
+export const LIMITS = { perDevice: 3, defaultCap: 600, previewCap: 100, keepHours: 48 };

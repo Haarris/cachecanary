@@ -5,6 +5,8 @@ import { DurableObject } from "cloudflare:workers";
 import { LIMITS } from "./rules.js";
 
 const STALE_MS = 120000; // a "running" row older than this is treated as failed
+// The wall shows only recent runs, so test runs from earlier in the day never reach the projector.
+export const WALL_WINDOW_MS = 2 * 3600000;
 
 export class LiveState extends DurableObject {
   constructor(ctx, env) {
@@ -47,19 +49,20 @@ export class LiveState extends DurableObject {
     );
   }
 
-  wall({ now = Date.now(), preview = false } = {}) {
+  wall({ now = Date.now(), preview = false, windowMs = WALL_WINDOW_MS } = {}) {
     const p = preview ? 1 : 0;
+    const since = now - windowMs;
     const t = this._one(
       `SELECT COUNT(*) AS runs, COUNT(DISTINCT device) AS people, COALESCE(SUM(model_calls),0) AS model_calls,
         COALESCE(SUM(tool_calls),0) AS tool_calls, COALESCE(SUM(tokens),0) AS tokens, COALESCE(SUM(cost),0) AS cost,
         COALESCE(AVG(ms),0) AS avg_ms, COALESCE(SUM(retries),0) AS retries
-       FROM runs WHERE preview = ? AND status = 'done'`, p);
-    const running = this._one("SELECT COUNT(*) AS n FROM runs WHERE preview = ? AND status = 'running' AND started >= ?", p, now - STALE_MS).n;
-    const failed = this._one("SELECT COUNT(*) AS n FROM runs WHERE preview = ? AND (status = 'failed' OR (status = 'running' AND started < ?))", p, now - STALE_MS).n;
+       FROM runs WHERE preview = ? AND status = 'done' AND started >= ?`, p, since);
+    const running = this._one("SELECT COUNT(*) AS n FROM runs WHERE preview = ? AND status = 'running' AND started >= ?", p, Math.max(since, now - STALE_MS)).n;
+    const failed = this._one("SELECT COUNT(*) AS n FROM runs WHERE preview = ? AND started >= ? AND (status = 'failed' OR (status = 'running' AND started < ?))", p, since, now - STALE_MS).n;
     const cols = "name, qid, model_calls, tool_calls, tokens, cost, ms, tool_errors, retries, ended";
-    const recent = this.sql.exec(`SELECT ${cols} FROM runs WHERE preview = ? AND status = 'done' ORDER BY ended DESC LIMIT 12`, p).toArray();
-    const slowest = this._one(`SELECT ${cols} FROM runs WHERE preview = ? AND status = 'done' ORDER BY ms DESC LIMIT 1`, p) || null;
-    const priciest = this._one(`SELECT ${cols} FROM runs WHERE preview = ? AND status = 'done' ORDER BY cost DESC LIMIT 1`, p) || null;
+    const recent = this.sql.exec(`SELECT ${cols} FROM runs WHERE preview = ? AND status = 'done' AND started >= ? ORDER BY ended DESC LIMIT 12`, p, since).toArray();
+    const slowest = this._one(`SELECT ${cols} FROM runs WHERE preview = ? AND status = 'done' AND started >= ? ORDER BY ms DESC LIMIT 1`, p, since) || null;
+    const priciest = this._one(`SELECT ${cols} FROM runs WHERE preview = ? AND status = 'done' AND started >= ? ORDER BY cost DESC LIMIT 1`, p, since) || null;
     return { totals: { ...t, running, failed }, recent, slowest, priciest };
   }
 }

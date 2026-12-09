@@ -149,7 +149,8 @@ export default {
       }
       if (url.pathname === "/api/live/wall" && request.method === "GET") {
         const preview = isPreview(request, env);
-        return json(await state(env).wall({ preview }));
+        const minutes = Number(env.LIVE_WALL_MINUTES || 120);
+        return json(await state(env).wall({ preview, windowMs: (minutes > 0 ? minutes : 120) * 60000 }));
       }
       return json({ ok: false, reason: "not_found" }, 404);
     } catch (e) {
