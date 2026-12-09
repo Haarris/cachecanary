@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your agent won't tell you when it's wrong: the checklist</title>
+<meta name="description" content="The checklist from my AI Tinkerers Islamabad talk: three rules and nine habits for seeing, checking and upgrading AI agents in production.">
+<meta property="og:title" content="Your agent won't tell you when it's wrong. Your traces will.">
+<meta property="og:description" content="Three rules and nine habits for seeing, checking and upgrading AI agents in production. From my AI Tinkerers Islamabad talk.">
+<meta property="og:url" content="https://cachecanary.com/tinkerers/">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://cachecanary.com/og.png?v=2">
+<meta property="og:image:width" content="2400">
+<meta property="og:image:height" content="1260">
+<meta property="og:image:alt" content="CacheCanary">
+<meta property="og:site_name" content="CacheCanary">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://cachecanary.com/tinkerers/">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <a class="brand" href="/" aria-label="CacheCanary home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 29.2h26" stroke="#8a5a2b" stroke-width="1.8" stroke-linecap="round"/><path d="M14.6 24.4l-.8 4.6M18.2 24l.4 5" stroke="#e8892b" stroke-width="1.4" stroke-linecap="round"/><path d="M10.5 19.5L2.2 25.4l4.4.4L12.8 22z" fill="#d9a514"/><ellipse cx="15.5" cy="18.6" rx="8.4" ry="6.2" transform="rotate(-24 15.5 18.6)" fill="#f2c230"/><circle cx="21.8" cy="11.2" r="4.7" fill="#f2c230"/><path d="M26 10l4.4 1.6-4.4 1.8z" fill="#e8892b"/><circle cx="23.2" cy="10.4" r="1.1" fill="#1d1d1b"/><path d="M9.6 19.6c2.2-4.4 6.8-5.6 9.6-4.2-1.2 3.8-5.4 6.4-9.6 4.2z" fill="#d9a514"/></svg>
+    CacheCanary
+  </a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/live/">Live agent</a>
+    <a href="https://github.com/Haarris/cachecanary">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<h1>Your agent won't tell you when it's wrong. Your traces will.</h1>
+
+<p class="lead">The checklist from my talk at AI Tinkerers Islamabad, 11 December 2026. It's what we do for the Claude agents we run in production: three rules, three habits each.</p>
+
+<h2>1. Record the evidence, not just the answer</h2>
+<ul>
+  <li><strong>Log every model call and tool call</strong>, with its inputs, results, tokens, time and cost. Flag tool calls that come back empty: the agent often answers anyway, and the answer is made up.</li>
+  <li><strong>Make the trace id from your own run id</strong>, so any bug report opens its trace in one click.</li>
+  <li><strong>Send your real cost.</strong> Don't trust the price-list guess in your tracing tool. Ours was wrong on Bedrock.</li>
+</ul>
+<p>Without this, your agent is a black box. One of our research runs makes about 40 searches, reads about 20 pages and calls a model 21 times. A final answer alone tells you nothing about which of those went wrong.</p>
+
+<h2>2. Check your agent, then check your checker</h2>
+<ul>
+  <li><strong>Give the judge what the agent saw.</strong> Our judge scored a good report 0.2 when it only saw the question and the answer. With the research in the trace, it scored 0.95.</li>
+  <li><strong>Test the judge on planted fakes</strong> before you trust it. Our everyday judge gave a report that named two made-up partners a perfect 1.0. A stricter judge caught it: 0.2.</li>
+  <li><strong>Low scores alert you and go to a person.</strong> What they review becomes a test case.</li>
+</ul>
+<p>Two more that save money and pain: run judges on 10 to 20% of runs and cheap code checks on every run, and test your alerts with fake bad data before you rely on them.</p>
+
+<h2>3. Test new models on your jobs, not their benchmarks</h2>
+<ul>
+  <li><strong>Build the test set from real runs:</strong> good ones, failed ones, and one trick case. A set of only good examples passes every model.</li>
+  <li><strong>Change one thing at a time, and run it twice</strong> so you know what's luck.</li>
+  <li><strong>Compare cost per job, not price per token.</strong> Then read the answers, not just the scores.</li>
+</ul>
+<p>What this looked like for us. Sonnet 5 scored a little higher, but used 48% more tokens on our own prompts, so about 40% more per job: we said no. Haiku 5.5, on 15 real research reports, took our truth score from 0.41 to 0.85, and 0.84 on a second run. It was about 9 times cheaper per report and nearly 3 times faster: we said yes.</p>
+
+<h2>Try it</h2>
+<p>The <a href="/live/">live agent</a> from the talk: pick a question, and see every model call and tool call it made, with tokens, time and cost. It's open during the meetup only.</p>
+
+<h2>Worth reading</h2>
+<ul>
+  <li><a href="https://newrelic.com/press-release/20260922">New Relic 2026 Observability Forecast</a>: about 1 in 4 companies running AI agents don't monitor them.</li>
+  <li><a href="https://langchain.com/state-of-agent-engineering">LangChain, State of Agent Engineering</a>: quality is the top blocker for agents in production.</li>
+  <li><a href="https://claude.com/resources/articles/how-anthropics-engineers-turn-ideas-into-ai-agents">Anthropic: how their engineers turn ideas into AI agents</a>: evals built from real production cases, and shadow mode before launch.</li>
+  <li><a href="https://hamel.dev/blog/posts/evals/">Hamel Husain on evals</a>: look at your data.</li>
+  <li><a href="https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-spans/">OpenTelemetry GenAI conventions</a>: still marked Development, so expect attribute names to change.</li>
+</ul>
+</main>
+
+<footer>
+  CacheCanary is free and open source under the Apache 2.0 license. Made by <a href="https://www.linkedin.com/in/haris-farooq">Haris Farooq</a>, an engineer who runs Claude agents on Bedrock in production.<br>
+  <a href="https://github.com/Haarris/cachecanary">GitHub</a> · <a href="https://www.linkedin.com/in/haris-farooq">LinkedIn</a> · <a href="mailto:hello@cachecanary.com">hello@cachecanary.com</a>
+</footer>
+
+</div>
+<script src="/main.js" defer></script>
+</body>
+</html>

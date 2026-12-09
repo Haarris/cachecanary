@@ -541,3 +541,17 @@ def test_claude_code_page_output_has_the_real_line_shapes(tmp_path, capsys):
             assert line.endswith("This is an API list price equivalent, not your subscription bill.")
         prefix = re.split(r"[\d$]", line, maxsplit=1)[0]
         assert any(o.startswith(prefix) for o in out.splitlines()), line
+
+
+def test_tinkerers_checklist_page():
+    """The take-home page from the AI Tinkerers talk: QR target on the closing slide."""
+    page = (SITE / "tinkerers" / "index.html").read_text()
+    assert '<html lang="en">' in page and 'name="viewport"' in page and "<title>" in page
+    assert 'rel="canonical" href="https://cachecanary.com/tinkerers/"' in page
+    assert "—" not in page  # writing style: no em dashes
+    for rule in ("Record the evidence, not just the answer", "Check your agent, then check your checker",
+                 "Test new models on your jobs, not their benchmarks"):
+        assert rule in page, rule
+    assert page.count("<li><strong>") == 9  # three habits for each rule
+    assert 'href="/live/"' in page
+    assert "<script" not in page.replace('<script src="/main.js" defer></script>', "")  # no inline code (CSP)
