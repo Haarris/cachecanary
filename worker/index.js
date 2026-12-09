@@ -4,6 +4,8 @@ import { makeBedrock, MODEL_ID } from "./bedrock.js";
 import { QUESTIONS, runAgent, summarize } from "./agent.js";
 import { buildOtlp, sendToLangfuse, traceIdFor, ENVIRONMENT, TEST_ENVIRONMENT } from "./langfuse.js";
 import { cleanName, isOpen, sameSecret, isDeviceId, readCookie, LIMITS } from "./rules.js";
+import { TEST_CASES, TEST_MODELS, REPEATS, modelLabel } from "./modeltest.js";
+import { runTestItem, validateTestRequest } from "./modeltest_run.js";
 
 export { LiveState } from "./live_state.js";
 
@@ -127,6 +129,38 @@ async function handleRun(request, env, ctx) {
   );
 }
 
+// The live model test (stage only, preview key required). One request runs one item, so each
+// request stays small; the page fires them all at once. Never counted on the wall or the cap.
+function testPlan(env) {
+  const base = (env.LANGFUSE_BASE_URL || "").replace(/\/$/, "");
+  return {
+    ok: true,
+    cases: Object.entries(TEST_CASES).map(([id, c]) => ({ id, label: c.label, short: c.short, trick: c.trick, expect: c.expect })),
+    models: TEST_MODELS.map((id) => ({ id, label: modelLabel(id) })),
+    repeats: REPEATS,
+    langfuse: base && env.LANGFUSE_PROJECT_ID && env.LANGFUSE_TEST_DATASET_ID ? `${base}/project/${env.LANGFUSE_PROJECT_ID}/datasets/${env.LANGFUSE_TEST_DATASET_ID}` : null,
+  };
+}
+
+async function handleTest(request, env, ctx) {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== new URL(request.url).origin) return json({ ok: false, reason: "origin" }, 403);
+  if (!isPreview(request, env)) return json({ ok: false, reason: "forbidden" }, 403);
+  if (Number(request.headers.get("content-length") || 0) > 1024) return json({ ok: false, reason: "too_big" }, 413);
+  let body;
+  try {
+    const text = await request.text();
+    if (text.length > 1024) return json({ ok: false, reason: "too_big" }, 413);
+    body = JSON.parse(text);
+  } catch {
+    return json({ ok: false, reason: "bad_request" }, 400);
+  }
+  const bad = validateTestRequest(body);
+  if (bad) return json({ ok: false, reason: bad }, 400);
+  const { item } = await runTestItem({ caseId: body.caseId, modelId: body.modelId, rep: body.rep, batch: body.batch }, env, { waitUntil: (p) => ctx.waitUntil(p) });
+  return json({ ok: true, ...item });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -146,6 +180,14 @@ export default {
       if (url.pathname === "/api/live/run") {
         if (request.method !== "POST") return json({ ok: false, reason: "method" }, 405, { allow: "POST" });
         return await handleRun(request, env, ctx);
+      }
+      if (url.pathname === "/api/live/test/plan" && request.method === "GET") {
+        if (!isPreview(request, env)) return json({ ok: false, reason: "forbidden" }, 403);
+        return json(testPlan(env));
+      }
+      if (url.pathname === "/api/live/test") {
+        if (request.method !== "POST") return json({ ok: false, reason: "method" }, 405, { allow: "POST" });
+        return await handleTest(request, env, ctx);
       }
       if (url.pathname === "/api/live/wall" && request.method === "GET") {
         const preview = isPreview(request, env);

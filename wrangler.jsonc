@@ -5,7 +5,8 @@
 // Only the custom domains serve the site; the workers.dev address and preview URLs are off.
 // LANGFUSE_ENVIRONMENT (optional var) overrides "tinkerers-live"; local .dev.vars sets "tinkerers-test".
 // Secrets (set with `wrangler secret put`, never in this file): AWS_ACCESS_KEY_ID,
-// AWS_SECRET_ACCESS_KEY, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, PREVIEW_KEY.
+// AWS_SECRET_ACCESS_KEY, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, PREVIEW_KEY, and for the stage model test
+// LANGFUSE_PROJECT_ID and LANGFUSE_TEST_DATASET_ID (the dataset id is printed by worker/setup_langfuse_dataset.mjs).
 {
   "name": "cachecanary",
   "main": "worker/index.js",

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Old model vs new model · AI Tinkerers</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/live/live.css">
+<script src="/live/test.js" defer></script>
+</head>
+<body class="wall">
+<main class="wallwrap testwrap">
+  <header class="wallhead">
+    <h1>Old model vs new model, live</h1>
+    <span class="muted" id="status">loading…</span>
+    <a class="url" id="lf" href="#" target="_blank" rel="noopener" hidden>Open in Langfuse</a>
+  </header>
+  <section class="testbar">
+    <button type="button" id="go" disabled>Run the test</button>
+    <p class="muted" id="sub">Your three questions plus three trick cases. Each runs on both models, twice. Plain code checks score every answer.</p>
+  </section>
+  <section class="panel">
+    <table class="grid" id="grid" aria-live="polite"></table>
+  </section>
+  <section class="tiles two" id="totals"></section>
+  <section class="panel detail" id="detail" hidden>
+    <div class="dhead" id="d-head"></div>
+    <div class="dwhy" id="d-why"></div>
+    <div class="dans" id="d-ans"></div>
+  </section>
+</main>
+</body>
+</html>

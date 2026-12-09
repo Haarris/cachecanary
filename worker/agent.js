@@ -105,6 +105,15 @@ export async function getWeather({ city, date } = {}, { fetchImpl = (u, o) => fe
 }
 
 // ---------- Fly or drive: checked 9 Dec 2026 ----------
+// We only checked prices for Islamabad and Lahore. Any other route gets an honest "no data".
+export function knownRoute(from, to) {
+  const a = String(from || "").toLowerCase();
+  const b = String(to || "").toLowerCase();
+  const isb = (x) => /islamabad|rawalpindi|\bisb\b/.test(x);
+  const lhe = (x) => /lahore|\blhe\b/.test(x);
+  return (isb(a) && lhe(b)) || (lhe(a) && isb(b));
+}
+const NO_ROUTE = "no price data for that route; only Islamabad and Lahore are covered";
 const FLIGHTS = {
   cheapest_one_way_pkr_per_person: { islamabad_to_lahore: 11479, lahore_to_islamabad: 11479 },
   for_date: "2026-12-11",
@@ -150,12 +159,12 @@ export const TOOLS = {
   flight_prices: {
     description: "Cheapest one-way economy fares per person between two cities, plus airport ride costs per car.",
     schema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" } }, required: ["from", "to"] },
-    run: ({ from, to }) => ({ from, to, ...FLIGHTS }),
+    run: ({ from, to }) => (knownRoute(from, to) ? { from, to, ...FLIGHTS } : { from, to, error: NO_ROUTE }),
   },
   route_distance: {
     description: "One-way driving distance, time and motorway toll between two cities.",
     schema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" } }, required: ["from", "to"] },
-    run: ({ from, to }) => ({ from, to, ...ROUTE }),
+    run: ({ from, to }) => (knownRoute(from, to) ? { from, to, ...ROUTE } : { from, to, error: NO_ROUTE }),
   },
   fuel_price: {
     description: "Today's petrol price per litre and a typical car's highway fuel use.",
@@ -201,8 +210,8 @@ export async function runTool(allowed, name, input, ctx = {}) {
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 // Runs the loop and records every model call and tool call as a step.
-export async function runAgent({ questionId, converse, now = () => Date.now(), maxTurns = 6, maxTokens = 1200, fetchImpl }) {
-  const q = QUESTIONS[questionId];
+export async function runAgent({ questionId, question, modelId = MODEL_ID, converse, now = () => Date.now(), maxTurns = 6, maxTokens = 1200, fetchImpl }) {
+  const q = question || (Object.hasOwn(QUESTIONS, questionId || "") ? QUESTIONS[questionId] : null);
   if (!q) throw new Error("unknown question");
   const cfg = toolConfig(q.tools);
   const messages = [{ role: "user", content: [{ text: q.label }] }];
@@ -227,12 +236,12 @@ export async function runAgent({ questionId, converse, now = () => Date.now(), m
     steps.push({
       kind: "model",
       name: `Model call ${modelCalls}`,
-      model: MODEL_ID,
+      model: modelId,
       start,
       end,
       latencyMs: res.metrics?.latencyMs ?? end - start,
       usage,
-      cost: costUsd(usage),
+      cost: costUsd(usage, modelId),
       stopReason: res.stopReason,
       retries: res.retries || 0,
       input,

@@ -39,6 +39,14 @@
     first = false;
   }
 
+  // Designed at 1920x1080; shrink to fit smaller projector or laptop screens.
+  function fit() {
+    var s = Math.min(1, window.innerWidth / 1920, window.innerHeight / 1080);
+    document.querySelector(".wallwrap").style.zoom = s < 1 ? String(s) : "";
+  }
+  fit();
+  window.addEventListener("resize", fit);
+
   function poll() {
     fetch("/api/live/wall", { headers: preview ? { "x-live-preview": preview } : {}, cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })

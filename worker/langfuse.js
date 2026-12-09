@@ -8,6 +8,15 @@ import { sha256Hex } from "./sigv4.js";
 export const ENVIRONMENT = "tinkerers-live";
 export const TEST_ENVIRONMENT = "tinkerers-test";
 export const SESSION_ID = "ai-tinkerers-isb-2026-12-11";
+// Experiment runs use the same environment the Langfuse SDKs use for experiments, so they
+// never mix with the room's runs in "tinkerers-live".
+export const EXPERIMENT_ENVIRONMENT = "sdk-experiment";
+
+// Same id the Langfuse SDKs and platform derive for a run on a dataset (langfuse-js core/utils.ts,
+// createStableExperimentId): first 16 hex of SHA-256 over the JSON array below. Keep the layout.
+export async function experimentIdFor({ projectId, datasetId, runName }) {
+  return (await sha256Hex(JSON.stringify(["langfuse-experiment-v1", projectId, datasetId, runName]))).slice(0, 16);
+}
 
 // The trace id is made from our own run id, so any run can be found again from our logs.
 export async function traceIdFor(runId) {
@@ -29,22 +38,37 @@ function attr(key, value) {
   return { key, value: { stringValue: JSON.stringify(value) } };
 }
 
-export function buildOtlp({ runId, traceId, name, question, questionId, answer, steps, startMs, endMs, error, environment = ENVIRONMENT }) {
+// experiment (optional): { id, name, metadata, datasetId, itemId, itemMetadata, expectedOutput }.
+// Written the way the Langfuse SDK experiment runner writes it (langfuse-js ExperimentManager.runItem):
+// the experiment attributes go on every span, expected output only on the root.
+export function buildOtlp({ runId, traceId, name, question, questionId, answer, steps, startMs, endMs, error, environment = ENVIRONMENT, traceName = "live-question", tags = [], experiment }) {
+  const rootId = spanIdFor(traceId, 0);
+  const json = (v) => (v === undefined || v === null ? undefined : typeof v === "string" ? v : JSON.stringify(v));
   const common = [
     attr("langfuse.environment", environment),
-    attr("langfuse.trace.name", "live-question"),
+    attr("langfuse.trace.name", traceName),
     attr("langfuse.user.id", name),
     attr("langfuse.session.id", SESSION_ID),
-    attr("langfuse.trace.tags", ["ai-tinkerers", questionId]),
+    attr("langfuse.trace.tags", ["ai-tinkerers", questionId, ...tags]),
     attr("langfuse.trace.metadata.run_id", runId),
     attr("langfuse.trace.metadata.question_id", questionId),
-  ];
-  const rootId = spanIdFor(traceId, 0);
+    ...(experiment
+      ? [
+          attr("langfuse.experiment.id", experiment.id),
+          attr("langfuse.experiment.name", experiment.name),
+          attr("langfuse.experiment.metadata", json(experiment.metadata)),
+          attr("langfuse.experiment.dataset.id", experiment.datasetId),
+          attr("langfuse.experiment.item.id", experiment.itemId),
+          attr("langfuse.experiment.item.metadata", json(experiment.itemMetadata)),
+          attr("langfuse.experiment.item.root_observation_id", rootId),
+        ]
+      : []),
+  ].filter(Boolean);
   const spans = [
     {
       traceId,
       spanId: rootId,
-      name: "live-question",
+      name: traceName,
       kind: 1,
       startTimeUnixNano: ns(startMs),
       endTimeUnixNano: ns(endMs),
@@ -55,6 +79,9 @@ export function buildOtlp({ runId, traceId, name, question, questionId, answer, 
         attr("langfuse.trace.output", answer),
         attr("langfuse.observation.input", question),
         attr("langfuse.observation.output", answer),
+        experiment ? attr("langfuse.experiment.item.expected_output", json(experiment.expectedOutput)) : null,
+        experiment ? attr("langfuse.observation.metadata.experiment_run_name", experiment.name) : null,
+        experiment ? attr("langfuse.observation.metadata.dataset_item_id", experiment.itemId) : null,
         error ? attr("langfuse.observation.level", "ERROR") : null,
         error ? attr("langfuse.observation.status_message", error) : null,
       ].filter(Boolean),
@@ -124,5 +151,17 @@ export async function sendToLangfuse({ baseUrl, publicKey, secretKey, payload, f
     signal: AbortSignal.timeout(10000),
   });
   if (!res.ok) throw new Error(`Langfuse ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  return res.status;
+}
+
+// A score on the run's root observation, e.g. the code check: 1 passed, 0 failed.
+export async function sendScore({ baseUrl, publicKey, secretKey, score, fetchImpl = fetch }) {
+  const res = await fetchImpl(`${baseUrl.replace(/\/$/, "")}/api/public/scores`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Basic " + btoa(`${publicKey}:${secretKey}`) },
+    body: JSON.stringify({ dataType: "NUMERIC", ...score }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) throw new Error(`Langfuse score ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return res.status;
 }

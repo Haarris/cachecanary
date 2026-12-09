@@ -81,7 +81,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 /* ---------- wall (projector) ---------- */
 body.wall { font-size: 22px; }
-.wallwrap { padding: 40px 56px; min-height: 100vh; display: flex; flex-direction: column; gap: 28px; }
+.wallwrap { padding: 40px 56px; min-height: 1080px; display: flex; flex-direction: column; gap: 28px; }
 .wallhead { display: flex; align-items: baseline; gap: 24px; }
 .wallhead h1 { font-size: 52px; margin: 0; }
 .wallhead .url { margin-left: auto; color: var(--amber); font-size: 30px; font-weight: 650; }
@@ -108,3 +108,37 @@ body.wall { font-size: 22px; }
 }
 .credit { margin: 32px 0 8px; font-size: 12px; }
 .credit a { color: inherit; }
+
+/* ---------- model test (projector) ---------- */
+.wallwrap.testwrap { gap: 14px; padding: 28px 56px; }
+.testwrap .url { text-decoration: none; }
+.testbar { display: flex; align-items: center; gap: 24px; }
+.testbar button { font-size: 22px; padding: 14px 28px; border-radius: 14px; border: 0; font-weight: 650; }
+.testbar button:disabled { opacity: 0.6; cursor: default; }
+.testbar p { margin: 0; font-size: 18px; }
+.grid { width: 100%; border-collapse: collapse; font-size: 22px; }
+.grid th, .grid td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: center; }
+.grid th.q { text-align: left; font-weight: 600; white-space: nowrap; }
+.grid th.m { color: var(--muted); font-weight: 500; font-size: 17px; }
+.grid .trick { margin-left: 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--red); border: 1px solid var(--red); border-radius: 6px; padding: 1px 6px; vertical-align: middle; }
+.cell { font-size: 28px; font-weight: 700; cursor: pointer; border-radius: 8px; }
+.cell.idle, .cell.wait { color: var(--muted); cursor: default; }
+.cell.wait { animation: blink 1.2s infinite ease-in-out; }
+.cell.ok { color: var(--teal); }
+.cell.bad { color: var(--red); background: rgba(239, 122, 107, 0.1); }
+.cell.err { color: var(--muted); }
+.cell.sel { outline: 3px solid var(--amber); outline-offset: -3px; }
+.tiles.two { grid-template-columns: 1fr 1fr; }
+.tiles.two .k.big { font-size: 22px; color: var(--paper); font-weight: 650; }
+.detail .dhead { font-size: 20px; font-weight: 650; margin-bottom: 6px; }
+.detail .dhead.ok { color: var(--teal); }
+.detail .dhead.bad { color: var(--red); }
+.detail .dwhy { color: var(--muted); font-size: 16px; margin-bottom: 10px; }
+.detail .dans { font-size: 19px; line-height: 1.45; white-space: pre-wrap; max-height: 170px; overflow: auto; }
+.testwrap .wallhead h1 { font-size: 44px; }
+.testwrap .tile { padding: 12px 20px; }
+.testwrap .tile .v { font-size: 46px; }
+.testwrap .panel { padding: 14px 24px; }
+.testwrap .grid { font-size: 21px; }
+.testwrap .grid th, .testwrap .grid td { padding: 7px 12px; }
+.testwrap .cell { font-size: 26px; }

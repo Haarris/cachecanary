@@ -3,18 +3,24 @@
 import { signRequest } from "./sigv4.js";
 
 export const MODEL_ID = "us.anthropic.claude-haiku-5-5";
+export const OLD_MODEL_ID = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
 
-// USD per 1M tokens. Haiku 5.5 standard price (Anthropic pricing page, checked 8 Oct 2026);
-// cache read and write use the standard 0.1x and 1.25x multipliers.
-export const PRICE = { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 };
+// USD per 1M tokens, Anthropic list prices (platform.claude.com/docs/en/about-claude/pricing,
+// checked 9 Dec 2026). Cache read and write use the standard 0.1x and 1.25x multipliers.
+export const MODELS = {
+  [MODEL_ID]: { label: "Haiku 5.5", price: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 } },
+  [OLD_MODEL_ID]: { label: "Haiku 4.5", price: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 } },
+};
+export const PRICE = MODELS[MODEL_ID].price;
 
-export function costUsd(usage = {}) {
+export function costUsd(usage = {}, modelId = MODEL_ID) {
+  const p = (MODELS[modelId] || MODELS[MODEL_ID]).price;
   const m = 1e6;
   return (
-    ((usage.inputTokens || 0) * PRICE.input +
-      (usage.outputTokens || 0) * PRICE.output +
-      (usage.cacheReadInputTokens || 0) * PRICE.cacheRead +
-      (usage.cacheWriteInputTokens || 0) * PRICE.cacheWrite) /
+    ((usage.inputTokens || 0) * p.input +
+      (usage.outputTokens || 0) * p.output +
+      (usage.cacheReadInputTokens || 0) * p.cacheRead +
+      (usage.cacheWriteInputTokens || 0) * p.cacheWrite) /
     m
   );
 }
