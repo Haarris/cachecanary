@@ -24,7 +24,7 @@
     "AWS_REGION": "us-east-2",
     "LANGFUSE_BASE_URL": "https://us.cloud.langfuse.com",
     // Pakistan time. The page answers only inside this window, so no cost outside it.
-    "LIVE_OPEN_FROM": "2026-12-10T00:00:00+05:00",
+    "LIVE_OPEN_FROM": "2026-12-09T00:00:00+05:00",
     "LIVE_OPEN_UNTIL": "2026-12-12T23:59:59+05:00",
     "LIVE_CAP": "600",
     // The wall shows runs from the last N minutes only, so earlier test runs never reach the projector.
