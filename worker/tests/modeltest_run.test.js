@@ -75,6 +75,7 @@ test("one item: runs on the chosen model, scores it, records it as a dataset exp
   const spans = sent.otlp[0].body.resourceSpans[0].scopeSpans[0].spans;
   const expectedId = createHash("sha256").update(JSON.stringify(["langfuse-experiment-v1", "proj1", "ds1", it.runName])).digest("hex").slice(0, 16);
   assert.equal(await experimentIdFor({ projectId: "proj1", datasetId: "ds1", runName: it.runName }), expectedId);
+  assert.equal(it.experimentId, expectedId, "the page needs it to open the compare view");
   const root = spans[0];
   for (const s of spans) {
     const a = attrsOf(s);
@@ -137,6 +138,7 @@ test("no Langfuse settings: runs anyway, sends nothing", async () => {
   const r = await runTestItem({ caseId: "travel", modelId: MODEL_ID, rep: 1, batch: BATCH }, { ...ENV, LANGFUSE_TEST_DATASET_ID: "" }, { fetchImpl });
   assert.equal(await r.sent, "skipped");
   assert.equal(sent.otlp.length, 0);
+  assert.equal(r.item.experimentId, null);
   assert.equal(r.item.pass, true);
 });
 

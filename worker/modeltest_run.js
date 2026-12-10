@@ -49,9 +49,10 @@ export async function runTestItem({ caseId, modelId, rep, batch }, env, { waitUn
   const runName = runNameFor(batch, modelId, rep);
 
   let sent = Promise.resolve("skipped");
+  let experimentId = null;
   if (env.LANGFUSE_PUBLIC_KEY && env.LANGFUSE_SECRET_KEY && env.LANGFUSE_PROJECT_ID && env.LANGFUSE_TEST_DATASET_ID) {
     const lf = { baseUrl: env.LANGFUSE_BASE_URL, publicKey: env.LANGFUSE_PUBLIC_KEY, secretKey: env.LANGFUSE_SECRET_KEY, ...(fetchImpl ? { fetchImpl } : {}) };
-    const experimentId = await experimentIdFor({ projectId: env.LANGFUSE_PROJECT_ID, datasetId: env.LANGFUSE_TEST_DATASET_ID, runName });
+    experimentId = await experimentIdFor({ projectId: env.LANGFUSE_PROJECT_ID, datasetId: env.LANGFUSE_TEST_DATASET_ID, runName });
     const payload = buildOtlp({
       runId, traceId, name: "model-test", question: c.label, questionId: caseId,
       answer: result?.answer || "", steps, startMs, endMs, error,
@@ -83,7 +84,7 @@ export async function runTestItem({ caseId, modelId, rep, batch }, env, { waitUn
   }
 
   return {
-    item: { caseId, modelId, rep, batch, runName, traceId, pass: verdict.pass, why: verdict.why, answer: result?.answer || "", error: !!error, cost: stats.cost, ms: stats.ms, modelCalls: stats.modelCalls, toolCalls: stats.toolCalls, retries: stats.retries },
+    item: { caseId, modelId, rep, batch, runName, experimentId, traceId, pass: verdict.pass, why: verdict.why, answer: result?.answer || "", error: !!error, cost: stats.cost, ms: stats.ms, modelCalls: stats.modelCalls, toolCalls: stats.toolCalls, retries: stats.retries },
     sent,
   };
 }

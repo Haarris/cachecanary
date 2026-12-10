@@ -126,6 +126,7 @@
     $("go").disabled = true;
     $("go").textContent = "Running…";
     $("detail").hidden = true;
+    if (plan.langfuse) { $("lf").href = plan.langfuse + "/items"; $("lf").textContent = "The test set in Langfuse"; }
     buildGrid();
     var jobs = [];
     plan.cases.forEach(function (c) { plan.models.forEach(function (m) { for (var r = 1; r <= plan.repeats; r++) jobs.push({ caseId: c.id, modelId: m.id, rep: r }); }); });
@@ -144,7 +145,22 @@
       var oldId = plan.models[0].id;
       var firstFail = jobs.filter(function (j) { var x = results[j.caseId + "|" + j.modelId + "|" + j.rep]; return j.modelId === oldId && x && !x.pass && !x.error; })[0];
       if (firstFail) show(firstFail.caseId + "|" + firstFail.modelId + "|" + firstFail.rep);
+      compareLink();
     });
+  }
+
+  // After a run: open Langfuse's side-by-side view of this run, old model (run 1) against new model (run 1).
+  function compareLink() {
+    if (!plan.langfuseCompare) return;
+    var expFor = function (modelId) {
+      var k = Object.keys(results).filter(function (k) { var x = results[k]; return x.modelId === modelId && x.rep === 1 && x.experimentId; })[0];
+      return k ? results[k].experimentId : null;
+    };
+    var oldExp = expFor(plan.models[0].id);
+    var newExp = expFor(plan.models[plan.models.length - 1].id);
+    if (!oldExp || !newExp) return;
+    $("lf").href = plan.langfuseCompare + "?baseline=" + encodeURIComponent(oldExp) + "&c=" + encodeURIComponent(newExp);
+    $("lf").textContent = "Compare old vs new in Langfuse";
   }
 
   // Designed at 1920x1080; shrink to fit smaller projector or laptop screens.
@@ -163,7 +179,7 @@
       totals(false);
       $("status").textContent = "ready";
       $("go").disabled = false;
-      if (p.langfuse) { $("lf").href = p.langfuse; $("lf").hidden = false; }
+      if (p.langfuse) { $("lf").href = p.langfuse + "/items"; $("lf").textContent = "The test set in Langfuse"; $("lf").hidden = false; }
     })
     .catch(function (e) {
       $("status").textContent = e.message === "key" ? "needs the stage link (with its key)" : "couldn't load, refresh the page";

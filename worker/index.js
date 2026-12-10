@@ -139,6 +139,9 @@ function testPlan(env) {
     models: TEST_MODELS.map((id) => ({ id, label: modelLabel(id) })),
     repeats: REPEATS,
     langfuse: base && env.LANGFUSE_PROJECT_ID && env.LANGFUSE_TEST_DATASET_ID ? `${base}/project/${env.LANGFUSE_PROJECT_ID}/datasets/${env.LANGFUSE_TEST_DATASET_ID}` : null,
+    // Langfuse's side-by-side view: results?baseline=<experiment id>&c=<id>&c=<id> (langfuse/langfuse
+    // web/src/features/experiments/utils/experimentUrlTranslation.ts). The page adds the ids after a run.
+    langfuseCompare: base && env.LANGFUSE_PROJECT_ID && env.LANGFUSE_TEST_DATASET_ID ? `${base}/project/${env.LANGFUSE_PROJECT_ID}/experiments/results` : null,
   };
 }
 
