@@ -13,6 +13,17 @@ export const MODELS = {
 };
 export const PRICE = MODELS[MODEL_ID].price;
 
+// Cost split the way Langfuse shows it (keys match usage_details), so its breakdown fills in.
+export function costPartsUsd(usage = {}, modelId = MODEL_ID) {
+  const p = (MODELS[modelId] || MODELS[MODEL_ID]).price;
+  const m = 1e6;
+  const parts = { input: ((usage.inputTokens || 0) * p.input) / m, output: ((usage.outputTokens || 0) * p.output) / m };
+  if (usage.cacheReadInputTokens) parts.cache_read_input_tokens = (usage.cacheReadInputTokens * p.cacheRead) / m;
+  if (usage.cacheWriteInputTokens) parts.cache_creation_input_tokens = (usage.cacheWriteInputTokens * p.cacheWrite) / m;
+  parts.total = costUsd(usage, modelId);
+  return parts;
+}
+
 export function costUsd(usage = {}, modelId = MODEL_ID) {
   const p = (MODELS[modelId] || MODELS[MODEL_ID]).price;
   const m = 1e6;

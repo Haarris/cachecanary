@@ -2,6 +2,7 @@
 // Docs: https://langfuse.com/integrations/native/opentelemetry
 // The v3 ingestion API is switched off on Langfuse Cloud, so OTLP is the only write path.
 import { sha256Hex } from "./sigv4.js";
+import { costPartsUsd } from "./bedrock.js";
 
 // Event runs land in "tinkerers-live"; preview and local test runs in "tinkerers-test",
 // so test runs never show when the environment filter is set on stage.
@@ -100,7 +101,7 @@ export function buildOtlp({ runId, traceId, name, question, questionId, answer, 
         attr("langfuse.observation.model.name", s.model),
         attr("gen_ai.system", "aws.bedrock"),
         attr("langfuse.observation.usage_details", usage),
-        attr("langfuse.observation.cost_details", { total: s.cost }),
+        attr("langfuse.observation.cost_details", { ...costPartsUsd(u, s.model), total: s.cost }),
         attr("langfuse.observation.input", s.input),
         attr("langfuse.observation.output", s.output),
         attr("langfuse.observation.metadata.stop_reason", s.stopReason),

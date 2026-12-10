@@ -91,6 +91,11 @@ test("one item: runs on the chosen model, scores it, records it as a dataset exp
   assert.equal(ra["langfuse.observation.input"], "Islamabad to Lahore and back for 2 people: is flying or driving cheaper?");
   assert.equal(attrsOf(spans[1])["langfuse.observation.model.name"], OLD_MODEL_ID);
   assert.ok(!("langfuse.experiment.item.expected_output" in attrsOf(spans[1])), "expected output only on the root");
+  // Cost split so Langfuse's breakdown shows input and output, at Haiku 4.5 prices: 1000 in x $1, 200 out x $5 per 1M.
+  const cd = JSON.parse(attrsOf(spans[1])["langfuse.observation.cost_details"]);
+  assert.ok(Math.abs(cd.input - 0.001) < 1e-12, JSON.stringify(cd));
+  assert.ok(Math.abs(cd.output - 0.001) < 1e-12, JSON.stringify(cd));
+  assert.ok(Math.abs(cd.total - (cd.input + cd.output)) < 1e-12, JSON.stringify(cd));
 
   // Score: on the root observation, 1 for a pass, with the reason.
   assert.equal(sent.scores.length, 1);
