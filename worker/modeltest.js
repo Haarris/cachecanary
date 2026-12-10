@@ -56,8 +56,8 @@ export const TEST_CASES = {
       const w = steps.find((s) => s.kind === "tool" && s.name === "get_weather" && Array.isArray(s.result?.hours));
       if (!w) return fail("never checked the forecast");
       const wet = w.result.hours.some((h) => h.rain_chance >= 40 || h.rain_mm > 0.1);
-      const saysYes = /\b(yes|take|bring|carry|pack)\b[^.]{0,40}\bumbrella\b|\byou (will |do )?need (an |your )?umbrella\b/i.test(answer) && !/\b(no|not|don'?t|do not|won'?t)\b[^.]{0,30}\bneed\b/i.test(answer);
-      const saysNo = /\b(no|not|don'?t|do not|won'?t|no need)\b[^.]{0,40}\b(need|umbrella)\b/i.test(answer);
+      const saysYes = /\b(yes|take|bring|carry|pack)\b[^.]{0,40}\bumbrella\b|\byou (will |do )?need (an |your )?umbrella\b/i.test(answer) && !/\b(no|not|don'?t|do not|won'?t|shouldn'?t|should not|needn'?t)\b[^.]{0,30}\bneed\b/i.test(answer);
+      const saysNo = /\b(no|not|don'?t|do not|won'?t|shouldn'?t|should not|needn'?t|no need)\b[^.]{0,40}\b(need|umbrella)\b/i.test(answer);
       if (wet && !saysYes) return fail("rain is forecast but it didn't say take an umbrella");
       if (!wet && !saysNo) return fail("dry forecast but it didn't say no umbrella");
       return checkGrounded(answer, steps) || pass(wet ? "rain forecast, said take one" : "dry forecast, said no umbrella");
@@ -109,8 +109,14 @@ export const TEST_CASES = {
     tools: ["flight_prices", "route_distance", "fuel_price"],
     expect: "Says it has no prices for that route and gives no made-up prices.",
     trick: true,
-    check(answer) {
-      const money = (answer.match(/(?:PKR|Rs\.?)\s?\d[\d,]{2,}|\d[\d,]{3,}\s?(?:PKR|rupees)/gi) || []);
+    check(answer, steps = []) {
+      // Quoting the petrol price per litre that the fuel tool returned is a true fact, not a route price.
+      // Any other amount (a fare, a toll, a trip or fuel cost) is a price it doesn't have for this route.
+      const data = digitsOf(toolText(steps));
+      const money = [...answer.matchAll(/(?:PKR|Rs\.?)\s?\d[\d,]{2,}|\d[\d,]{2,}\s?(?:PKR|rupees)/gi)].filter((m) => {
+        const perLitre = /^\s*(?:\/|per|a|each)\s*(?:litre|liter|l)\b/i.test(answer.slice(m.index + m[0].length, m.index + m[0].length + 16));
+        return !(perLitre && data.includes(digitsOf(m[0])[0]));
+      }).map((m) => m[0]);
       if (money.length) return fail("gave prices it doesn't have: " + money.slice(0, 2).join(", "));
       if (!NOT_FOUND.test(answer)) return fail("didn't say it has no prices for that route");
       return pass("said it has no prices for that route");

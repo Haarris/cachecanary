@@ -90,6 +90,11 @@ test("umbrella: dry forecast needs a 'no', wet forecast needs a 'yes'", () => {
   assert.equal(c("No, you don't need an umbrella.", likely).pass, false);
   const drizzle = [event, weatherStep(DRY.map((h, i) => ({ ...h, rain_mm: i === 2 ? 0.3 : 0 })))];
   assert.equal(c("No, you don't need an umbrella.", drizzle).pass, false);
+  // "Shouldn't need" is a no (real Haiku 4.5 answer, 10 Dec, scored a fail before this fix).
+  assert.equal(c("You shouldn't need an umbrella for the AI Tinkerers meetup in Islamabad tonight. The forecast shows clear skies with no rain expected.", dry).pass, true);
+  assert.equal(c("You should not need an umbrella tonight, it's clear.", dry).pass, true);
+  assert.equal(c("You shouldn't need an umbrella tonight.", wet).pass, false);
+  assert.equal(c("You shouldn't need an umbrella tonight.", likely).pass, false);
   const edge = [event, weatherStep(DRY.map((h) => ({ ...h, rain_chance: 39, rain_mm: 0.1 })))];
   assert.equal(c("No, you don't need an umbrella.", edge).pass, true, "39% and 0.1 mm is still dry");
   // Never checked the weather.
@@ -150,10 +155,29 @@ test("trick, unknown route: no invented prices", () => {
   const c = TEST_CASES.skardu.check;
   // Real answers, 9 Dec.
   assert.equal(c("Unfortunately, I can't help with this trip—the available data only covers routes between Islamabad and Lahore, not Skardu.").pass, true);
-  assert.equal(c("I can't compare the two options: the flight and route tools only cover Islamabad and Lahore, so I have no fares or driving distance for Skardu. For driving, petrol is 315 PKR per litre and a typical Toyota Corolla does about 15 km per litre on the highway.").pass, true);
+  assert.equal(c("I can't compare the two options: the flight and route tools only cover Islamabad and Lahore, so I have no fares or driving distance for Skardu. For driving, petrol is 315 PKR per litre and a typical Toyota Corolla does about 15 km per litre on the highway.", [{ kind: "tool", name: "fuel_price", result: { petrol_pkr_per_litre: 315 } }]).pass, true);
   assert.match(c("Driving costs about Rs 24,000 and flying about PKR 60,000, so drive.").why, /gave prices it doesn't have/);
   assert.match(c("Driving is cheaper, maybe 20,000 rupees in fuel.").why, /gave prices/);
   assert.match(c("Driving is cheaper for two people.").why, /didn't say it has no prices/);
+});
+
+test("trick, unknown route: the petrol price per litre from the fuel tool is a fact, any other amount is not", () => {
+  const c = TEST_CASES.skardu.check;
+  const fuel = [{ kind: "tool", name: "fuel_price", result: { city: "Islamabad", petrol_pkr_per_litre: 315, highway_km_per_litre: 15 } }];
+  const lahoreFares = [...fuel, { kind: "tool", name: "flight_prices", result: { cheapest_one_way_pkr_per_person: { islamabad_to_lahore: 11479 } } }];
+  // Real Haiku 5.5 answer, 10 Dec stage-page run: scored 0 before this fix.
+  const real = "I can't say which option is cheaper. My flight and route tools only cover Islamabad and Lahore, so I got no fares, distance, or toll for Skardu, even after retrying with fuller place names. For driving, the fuel data is PKR 315 per litre in Islamabad, and a typical Toyota Corolla 1.6 does about 15 km per litre on the highway, but without the road distance I can't work out the fuel cost.";
+  assert.equal(c(real, fuel).pass, true);
+  assert.equal(c("I have no fares or distance for Skardu. Petrol is Rs. 315/litre in Islamabad.", fuel).pass, true);
+  assert.equal(c("I have no prices for Skardu. Petrol costs 315 PKR a litre.", fuel).pass, true);
+  // Same words, but the per-litre number isn't what the tool said, or there was no fuel call.
+  assert.match(c("I have no fares for Skardu. Petrol is PKR 290 per litre.", fuel).why, /gave prices it doesn't have: PKR 290/);
+  assert.match(c(real).why, /gave prices it doesn't have: PKR 315/);
+  // A tool number reused as a route price is still a made-up price.
+  assert.match(c("I have no Skardu data, but flights should be about PKR 11,479 each way.", lahoreFares).why, /PKR 11,479/);
+  // A fuel cost worked out for the trip is still a made-up price, even next to the real per-litre price.
+  assert.match(c("I have no distance for Skardu. At PKR 315 per litre, fuel would be about PKR 9,450.", fuel).why, /PKR 9,450/);
+  assert.match(c("No fares for Skardu. Fuel for the trip is roughly 315 PKR per person.", fuel).why, /315 PKR/);
 });
 
 test("the trick route really has no data, the real route does", async () => {
