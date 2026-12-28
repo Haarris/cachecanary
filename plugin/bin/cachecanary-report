@@ -3,8 +3,8 @@
 # Only known flags pass. It always exits 0, because Claude Code drops a
 # skill's output when the injected command fails; problems are printed instead.
 
-PIN="0.6.1"   # CacheCanary version run through uvx or pipx; kept equal to cachecanary.__version__ by tests
 MIN="0.6.1"   # oldest installed copy we use (0.6.1 keeps the user name out of --details labels)
+GUIDE="https://cachecanary.com/claude-code/"
 
 say() { printf 'cachecanary-report: %s\n' "$*"; }
 
@@ -101,20 +101,17 @@ run() {
   exit 0
 }
 
-if command -v cachecanary >/dev/null 2>&1; then
-  installed=$(cachecanary --version 2>/dev/null | awk '{print $2}')
-  if version_ok "$installed" "$MIN"; then
-    run cachecanary claude-code "${args[@]}"
-  fi
+if ! command -v cachecanary >/dev/null 2>&1; then
+  say "CacheCanary is not installed on this machine. Install the cachecanary"
+  say "Python package ($MIN or newer) with pip, uv or pipx, then run the command again."
+  say "Steps: $GUIDE"
+  exit 0
 fi
-if command -v uvx >/dev/null 2>&1; then
-  run uvx -q --from "cachecanary==$PIN" cachecanary claude-code "${args[@]}"
+installed=$(cachecanary --version 2>/dev/null | awk '{print $2}')
+if ! version_ok "$installed" "$MIN"; then
+  say "The installed CacheCanary ($(shown "${installed:-unknown version}")) can't be used: this needs $MIN or newer."
+  say "Upgrade the cachecanary Python package with pip, uv or pipx, then run the command again."
+  say "Steps: $GUIDE"
+  exit 0
 fi
-if command -v pipx >/dev/null 2>&1; then
-  run pipx run --quiet --spec "cachecanary==$PIN" cachecanary claude-code "${args[@]}"
-fi
-
-say "CacheCanary is not installed. Install it, then run the command again:"
-echo "  pip install cachecanary"
-echo "  (or: uv tool install cachecanary, or: pipx install cachecanary)"
-exit 0
+run cachecanary claude-code "${args[@]}"

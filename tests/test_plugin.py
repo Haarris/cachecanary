@@ -167,40 +167,89 @@ def test_help(tmp_path):
     assert proc.stdout.startswith("Usage: /cachecanary:report")
 
 
-def test_old_installed_copy_falls_back_to_uvx(tmp_path):
-    proc = run(tmp_path, ["7d"], runners={"cachecanary": "0.5.9", "uvx": "x", "pipx": "x"})
-    runner, args = passed(proc.stdout)
-    assert runner == "uvx"
-    assert args == ["-q", "--from", f"cachecanary=={cachecanary.__version__}", "cachecanary", "claude-code",
-                    "--since", "7d"]
+@pytest.mark.parametrize("version", ["0.6.1", "0.6.10", "0.7.0", "1.0.0", "1.0"])
+def test_new_enough_installed_copy_runs(tmp_path, version):
+    proc = run(tmp_path, ["7d"], runners={"cachecanary": version, "uvx": "x", "pipx": "x"})
+    assert proc.returncode == 0
+    assert passed(proc.stdout) == ("cachecanary", ["claude-code", "--since", "7d"])
 
 
-@pytest.mark.parametrize("version", ["0.6.1", "0.6.10", "0.7.0", "1.0.0"])
-def test_new_enough_installed_copy_wins(tmp_path, version):
-    proc = run(tmp_path, [], runners={"cachecanary": version, "uvx": "x", "pipx": "x"})
-    assert passed(proc.stdout)[0] == "cachecanary"
+@pytest.mark.parametrize("version", ["0.5.10", "0.6.0", "0.5.9", "garbage", "0.6.1rc1", ""])
+def test_unusable_installed_copy_runs_nothing_and_says_upgrade(tmp_path, version):
+    proc = run(tmp_path, ["7d"], runners={"cachecanary": version, "uvx": "x", "pipx": "x"})
+    assert proc.returncode == 0
+    assert passed(proc.stdout) is None
+    assert "can't be used: this needs 0.6.1 or newer" in proc.stdout
+    assert "Upgrade the cachecanary Python package" in proc.stdout
+    assert "not installed" not in proc.stdout
+    assert len(proc.stdout.splitlines()) == 3
+    assert "https://cachecanary.com/claude-code/" in proc.stdout
+    assert all(ln.startswith("cachecanary-report: ") for ln in proc.stdout.splitlines())
 
 
-@pytest.mark.parametrize("version", ["0.5.10", "0.6.0", "garbage", ""])
-def test_unusable_installed_copy_is_skipped(tmp_path, version):
-    proc = run(tmp_path, [], runners={"cachecanary": version, "uvx": "x"})
-    assert passed(proc.stdout)[0] == "uvx"
+def test_unusable_version_text_is_sanitised(tmp_path):
+    proc = run(tmp_path, [], runners={"cachecanary": "\x1b[31m" + "z" * 80})
+    assert passed(proc.stdout) is None
+    assert "\x1b" not in proc.stdout
+    assert "z" * 61 not in proc.stdout
 
 
-def test_pipx_when_no_uvx(tmp_path):
-    proc = run(tmp_path, ["--by", "skill"], runners={"pipx": "x"})
-    runner, args = passed(proc.stdout)
-    assert runner == "pipx"
-    assert args == ["run", "--quiet", "--spec", f"cachecanary=={cachecanary.__version__}", "cachecanary",
-                    "claude-code", "--by", "skill"]
-
-
-def test_nothing_installed_prints_install_hint(tmp_path):
-    proc = run(tmp_path, ["7d"], runners={})
+@pytest.mark.parametrize("runners", [{}, {"uvx": "x"}, {"pipx": "x"}, {"uvx": "x", "pipx": "x"}])
+def test_nothing_installed_never_downloads_and_prints_install_hint(tmp_path, runners):
+    proc = run(tmp_path, ["7d"], runners=runners)
     assert proc.returncode == 0
     assert passed(proc.stdout) is None
     assert "not installed" in proc.stdout
-    assert "pip install cachecanary" in proc.stdout
+    assert "cachecanary" in proc.stdout and "pip, uv or pipx" in proc.stdout
+    assert "can't be used" not in proc.stdout
+    assert len(proc.stdout.splitlines()) == 3
+    assert "https://cachecanary.com/claude-code/" in proc.stdout
+    assert all(ln.startswith("cachecanary-report: ") for ln in proc.stdout.splitlines())
+
+
+def test_rejected_option_is_checked_before_install_state(tmp_path):
+    proc = run(tmp_path, ["--json"], runners={})
+    assert passed(proc.stdout) is None
+    assert "is not an option" in proc.stdout
+    assert "not installed" not in proc.stdout
+
+
+# The directory blocks plugins whose commands download or install packages.
+LAUNCHERS = re.compile(r"\b(uvx|pipx\s+run|uv\s+run|uv\s+tool\s+run|npx|bunx|pnpm\s+dlx|yarn\s+dlx|"
+                       r"pip3?\s+install|uv\s+(tool\s+)?install|pipx\s+install|npm\s+install|brew\s+install|"
+                       r"git\s+clone|curl|wget)\b")
+
+
+def test_plugin_runs_no_launcher_or_install():
+    for path in [WRAPPER, *(PLUGIN / "skills").rglob("SKILL.md")]:
+        assert LAUNCHERS.search(path.read_text()) is None, path
+
+
+def test_plugin_folder_is_directory_clean():
+    banned = {".DS_Store", "Thumbs.db", "desktop.ini", "__MACOSX", ".npmrc", "uv.toml", "bunfig.toml",
+              "package.json", "package-lock.json", "uv.lock", "requirements.txt", "setup.py"}
+    files = [f for f in PLUGIN.rglob("*")]
+    assert not [f for f in files if f.name in banned]
+    assert not [f for f in files if f.is_symlink()]
+    assert len([f for f in files if f.is_file()]) <= 512
+    for f in files:
+        if f.is_file() and f.suffix != ".png":
+            assert f.stat().st_size < 256 * 1024, f
+            f.read_text(encoding="utf-8")
+    assert re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?",
+                        json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())["name"])
+
+
+def _prose_words(markdown):
+    return len(re.sub(r"```.*?```", " ", markdown, flags=re.S).split())
+
+
+def test_plugin_readme_for_the_directory():
+    readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
+    assert _prose_words(readme) >= 40
+    for needed in ("/cachecanary:report", "Claude Code", "nothing is sent", "~/.claude/projects",
+                   "pip install cachecanary", "0.6.1", "Apache-2.0"):
+        assert needed in readme, needed
 
 
 def test_runner_failure_still_exits_zero_with_output(tmp_path):
@@ -222,9 +271,12 @@ def test_wrapper_is_executable():
 
 
 def test_versions_agree():
-    pin = re.search(r'^PIN="([^"]+)"', WRAPPER.read_text(), re.M).group(1)
+    minimum = re.search(r'^MIN="([^"]+)"', WRAPPER.read_text(), re.M).group(1)
     manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
-    assert pin == manifest["version"] == cachecanary.__version__
+    assert manifest["version"] == cachecanary.__version__
+    as_tuple = lambda v: tuple(int(x) for x in v.split("."))
+    assert as_tuple(minimum) <= as_tuple(cachecanary.__version__)
+    assert minimum in (PLUGIN / "README.md").read_text(encoding="utf-8")
 
 
 def test_manifests():

@@ -254,7 +254,7 @@ CacheCanary is also a Claude Code plugin. Add it from inside Claude Code:
 
 Then run `/cachecanary:report` (the last 30 days), `/cachecanary:report 7d`, or `/cachecanary:report --project NAME --by bash`. Claude reads the report and explains the biggest costs with a fix for each. You can also just ask "why is my Claude Code usage so high?" and Claude offers to run the same report for the last 30 days.
 
-The plugin runs `cachecanary claude-code` on your machine: an installed copy (0.6.1 or newer) if you have one, otherwise a pinned copy through `uvx` or `pipx run`. If none of these are there, it tells you how to install it. It only passes the options above, so nothing else can run through it, and nothing leaves your machine.
+The plugin runs `cachecanary claude-code` from your installed copy, so install CacheCanary first (0.6.1 or newer: `pip install cachecanary`, `uv tool install cachecanary` or `pipx install cachecanary`). The plugin never downloads or installs anything itself; if CacheCanary is missing or too old, it says so and stops. It only passes the options above, so nothing else can run through it, and nothing leaves your machine.
 
 ## How it's tested
 
